@@ -807,11 +807,70 @@ apply(
     width: 11px;
     }
 .CodeMirror-lintmarker[data-fold="start"] svg {
-    height: 14px;
-    left: calc(50% - 7px);
-    top: 0;
-    width: 14px;
+    height: 8px;
+    left: calc(50% - 4px);
+    top: calc(50% - 4px);
+    width: 8px;
     }
+""",
+)
+
+apply(
+    'keyboard lift css',
+    'src/css/dashboard.css',
+    '--ubo-vvh',
+    [],
+    append="""
+html, body {
+    height: var(--ubo-vvh, 100svh);
+    }
+""",
+)
+
+apply(
+    'keyboard lift shell js',
+    'src/js/dashboard.js',
+    '--ubo-vvh',
+    [],
+    append="""
+{
+    const vv = self.visualViewport;
+    if ( vv ) {
+        const root = document.documentElement;
+        const updateViewportHeight = ( ) => {
+            const visible = vv.height + vv.offsetTop;
+            if ( vv.scale > 1.01 || self.innerHeight - visible < 150 ) {
+                root.style.removeProperty('--ubo-vvh');
+                return;
+            }
+            root.style.setProperty('--ubo-vvh', `${Math.round(visible)}px`);
+        };
+        vv.addEventListener('resize', updateViewportHeight);
+        vv.addEventListener('scroll', updateViewportHeight);
+        self.addEventListener('resize', updateViewportHeight);
+        updateViewportHeight();
+    }
+}
+""",
+)
+
+apply(
+    'keyboard lift caret js',
+    'src/js/1p-filters.js',
+    'revealCaretTimer',
+    [],
+    append="""
+{
+    let revealCaretTimer = 0;
+    self.addEventListener('resize', ( ) => {
+        self.clearTimeout(revealCaretTimer);
+        revealCaretTimer = self.setTimeout(( ) => {
+            if ( cmEditor.hasFocus() ) { cmEditor.scrollIntoView(null, 30); }
+        }, 160);
+    });
+}
+
+/******************************************************************************/
 """,
 )
 
