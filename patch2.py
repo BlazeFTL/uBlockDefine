@@ -808,7 +808,8 @@ apply(
     }
 .CodeMirror-lintmarker[data-fold="start"] svg {
     height: 8px;
-    left: calc(50% - 4px);
+    left: auto;
+    right: 2px;
     top: calc(50% - 4px);
     width: 8px;
     }
