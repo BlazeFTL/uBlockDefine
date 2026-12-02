@@ -112,14 +112,20 @@ const collapseAutoLabel = (cm, startLineNo) => {
 const makeFoldWidget = (cm, from) => {
     const widget = document.createElement('span');
     widget.className = 'CodeMirror-foldmarker';
-    let label = '';
     const match = reCollapseMacro.exec(cm.getLine(from.line));
-    if ( match !== null && (match[1] || '') === '' ) {
-        label = collapseAutoLabel(cm, from.line);
+    if ( match === null ) {
+        widget.textContent = '\u00A0\u22EF\u00A0';
+        return widget;
     }
-    widget.textContent = label !== ''
-        ? `\u00A0(${label})\u00A0\u22EF\u00A0`
-        : '\u00A0\u22EF\u00A0';
+    let label = (match[1] || '') === ''
+        ? collapseAutoLabel(cm, from.line)
+        : '';
+    if ( label === '' ) {
+        const range = collapseBodyRange(cm, from.line);
+        const count = range !== undefined ? range.to.line - from.line : 0;
+        label = `${count} ${count === 1 ? 'line' : 'lines'}`;
+    }
+    widget.textContent = `\u00A0(${label})\u00A0`;
     return widget;
 };
 
@@ -643,6 +649,170 @@ apply(
         re.compile(r'\n  CodeMirror\.version = '),
         lambda m: '\n' + IME_EDIT_JS + '  CodeMirror.version = ',
     )],
+)
+
+# ---------------------------------------------------------------------------
+# 6. Gboard delete / cut of selected lines, fallback for plain `input` events.
+# ---------------------------------------------------------------------------
+# Some IME deletions reach the page only as non cancelable `input` events, after
+# Gecko already edited the DOM, so the `beforeinput` handler above never runs.
+# Remember the current selection; when such a deletion shows up, apply it to the
+# document and redraw from it before CodeMirror tries to read the broken DOM.
+
+IME_INPUT_JS = r"""  // IME input fallback: native deletions of a selection that were not caught
+  // by `beforeinput` are applied to the document.
+  CodeMirror.defineInitHook(function (cm) {
+    if (cm.options.inputStyle !== "contenteditable") { return }
+    var input = cm.display.input, div = input.div, last = null;
+
+    cm.on("cursorActivity", function () {
+      var ranges = cm.listSelections();
+      if (cm.isReadOnly() || ranges.length !== 1 || ranges[0].empty()) { last = null; return }
+      var from = ranges[0].from(), to = ranges[0].to();
+      last = {from: from, to: to, text: cm.getRange(from, to)};
+    });
+
+    div.addEventListener("input", function (e) {
+      var sel = last;
+      if (!sel || e.isComposing) { return }
+      var type = e.inputType || "";
+      if (!/^delete(?!ByDrag)/.test(type)) { return }
+      last = null;
+      if (cm.getRange(sel.from, sel.to) !== sel.text) { return }
+      clearTimeout(input.readDOMTimeout);
+      input.readDOMTimeout = null;
+      input.composing = null;
+      cm.operation(function () {
+        cm.replaceRange("", sel.from, sel.to, type === "deleteByCut" ? "cut" : "+delete");
+        cm.refresh();
+      });
+    });
+  });
+
+"""
+
+apply(
+    'cm5 ime input fallback',
+    CM_JS,
+    'IME input fallback',
+    [(
+        re.compile(r'\n  CodeMirror\.version = '),
+        lambda m: '\n' + IME_INPUT_JS + '  CodeMirror.version = ',
+    )],
+)
+
+# ---------------------------------------------------------------------------
+# 7. Keep the top bars in view.
+# ---------------------------------------------------------------------------
+# Why: to reveal the caret while typing, Gecko scrolls every scrollable
+# ancestor, the pane body and the dashboard shell included. That pushed the
+# tabs, the buttons and the search bar out of view. The editor is the only
+# thing that should scroll. The header is pinned, the editor gets a definite
+# height, and any scroll applied to the page itself is undone. On short
+# screens (landscape) the pane body may still scroll.
+
+apply(
+    'my filters page lock css',
+    'src/css/1p-filters.css',
+    'page never scrolls',
+    [],
+    append="""
+/* My filters: the page never scrolls, only the editor does. */
+.body {
+    background-color: var(--surface-0);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    }
+#userFilters {
+    flex: 1 1 0%;
+    }
+.CodeMirror-scroll {
+    overscroll-behavior: contain;
+    }
+html, body {
+    overscroll-behavior: none;
+    }
+""",
+)
+
+apply(
+    'my filters page lock js',
+    'src/js/1p-filters.js',
+    'lockPageScroll',
+    [],
+    append="""
+// The page never scrolls by itself on tall screens: only the editor does.
+{
+    const lockPageScroll = ( ) => {
+        if ( self.screen.height < 600 ) { return; }
+        const root = document.scrollingElement || document.documentElement;
+        if ( root.scrollTop !== 0 ) { root.scrollTop = 0; }
+        if ( document.body.scrollTop !== 0 ) { document.body.scrollTop = 0; }
+    };
+    self.addEventListener('scroll', lockPageScroll, { passive: true });
+    document.body.addEventListener('scroll', lockPageScroll, { passive: true });
+}
+
+/******************************************************************************/
+""",
+)
+
+apply(
+    'dashboard shell lock js',
+    'src/js/dashboard.js',
+    'lockShellScroll',
+    [],
+    append="""
+// The dashboard shell never scrolls: undo what the browser applies to it
+// while revealing the caret inside the pane.
+{
+    const lockShellScroll = ( ) => {
+        const root = document.scrollingElement || document.documentElement;
+        if ( root.scrollTop !== 0 || root.scrollLeft !== 0 ) { root.scrollTo(0, 0); }
+        const body = document.body;
+        if ( body.scrollTop !== 0 || body.scrollLeft !== 0 ) { body.scrollTo(0, 0); }
+    };
+    self.addEventListener('scroll', lockShellScroll, { passive: true });
+    document.body.addEventListener('scroll', lockShellScroll, { passive: true });
+}
+""",
+)
+
+# ---------------------------------------------------------------------------
+# 8. Bigger fold/unfold target in My filters.
+# ---------------------------------------------------------------------------
+# The fold arrow gutter is 11px wide, too narrow to hit with a finger. Any tap
+# inside the gutter column on a fold line toggles the fold, so widen it.
+
+apply(
+    'my filters fold gutter width',
+    'src/js/1p-filters.js',
+    "style: 'width: 28px'",
+    [(
+        "{ className: 'CodeMirror-lintgutter', style: 'width: 11px' }",
+        "{ className: 'CodeMirror-lintgutter', style: 'width: 28px' }",
+    )],
+)
+
+apply(
+    'my filters fold gutter css',
+    'src/css/1p-filters.css',
+    'wide fold gutter',
+    [],
+    append="""
+/* wide fold gutter: error and warning bars keep their old width. */
+.CodeMirror-lintmarker[data-lint="error"],
+.CodeMirror-lintmarker[data-lint="warning"] {
+    width: 11px;
+    }
+.CodeMirror-lintmarker[data-fold="start"] svg {
+    height: 14px;
+    left: calc(50% - 7px);
+    top: 0;
+    width: 14px;
+    }
+""",
 )
 
 node = shutil.which('node')
