@@ -799,7 +799,41 @@ apply(
         const lineHandle = doc.getLineHandle(lineNo);
         const marker = extractMarker(lineHandle);
         if ( marker === null ) { return; }
-        if ( gutterId === 'CodeMirror-linenumbers' && marker.dataset.fold !== 'start' ) { return; }
+        if ( gutterId === 'CodeMirror-linenumbers' ) {
+            if ( marker.dataset.fold !== 'start' ) { return; }
+            const lintGutter = cm.getGutterElement().querySelector('.CodeMirror-lintgutter');
+            const touch = ev.touches && ev.touches[0] || ev.changedTouches && ev.changedTouches[0];
+            const x = touch ? touch.clientX : ev.clientX;
+            if ( lintGutter === null || x < lintGutter.getBoundingClientRect().left - 12 ) { return; }
+        }
+""",
+    )],
+)
+
+apply(
+    'line number tap near fold arrow does not select',
+    'src/js/dashboard-common.js',
+    'isFoldTap',
+    [(
+        """    const onGutterClicked = function(cm, line, gutter) {
+        if ( gutter !== 'CodeMirror-linenumbers' ) { return; }
+        grabFocusAsync(cm);
+""",
+        """    const isFoldTap = (cm, line, ev) => {
+        const info = cm.lineInfo(line);
+        const marker = info && info.gutterMarkers && info.gutterMarkers['CodeMirror-lintgutter'];
+        if ( !marker || marker.dataset.fold !== 'start' ) { return false; }
+        const lintGutter = cm.getGutterElement().querySelector('.CodeMirror-lintgutter');
+        if ( lintGutter === null ) { return false; }
+        const touch = ev.touches && ev.touches[0] || ev.changedTouches && ev.changedTouches[0];
+        const x = touch ? touch.clientX : ev.clientX;
+        return x >= lintGutter.getBoundingClientRect().left - 12;
+    };
+
+    const onGutterClicked = function(cm, line, gutter, ev) {
+        if ( gutter !== 'CodeMirror-linenumbers' ) { return; }
+        if ( isFoldTap(cm, line, ev) ) { return; }
+        grabFocusAsync(cm);
 """,
     )],
 )
