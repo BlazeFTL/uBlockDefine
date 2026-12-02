@@ -782,38 +782,26 @@ apply(
 # ---------------------------------------------------------------------------
 # 8. Bigger fold/unfold target in My filters.
 # ---------------------------------------------------------------------------
-# The fold arrow gutter is 11px wide, too narrow to hit with a finger. Any tap
-# inside the gutter column on a fold line toggles the fold, so widen it.
 
 apply(
-    'my filters fold gutter width',
-    'src/js/1p-filters.js',
-    "style: 'width: 28px'",
+    'fold toggle from line numbers',
+    STATIC_JS,
+    "gutterId !== 'CodeMirror-linenumbers'",
     [(
-        "{ className: 'CodeMirror-lintgutter', style: 'width: 11px' }",
-        "{ className: 'CodeMirror-lintgutter', style: 'width: 28px' }",
-    )],
-)
-
-apply(
-    'my filters fold gutter css',
-    'src/css/1p-filters.css',
-    'wide fold gutter',
-    [],
-    append="""
-/* wide fold gutter: error and warning bars keep their old width. */
-.CodeMirror-lintmarker[data-lint="error"],
-.CodeMirror-lintmarker[data-lint="warning"] {
-    width: 11px;
-    }
-.CodeMirror-lintmarker[data-fold="start"] svg {
-    height: 8px;
-    left: auto;
-    right: 2px;
-    top: calc(50% - 4px);
-    width: 8px;
-    }
+        """        if ( gutterId !== 'CodeMirror-lintgutter' ) { return; }
+        const doc = cm.getDoc();
+        const lineHandle = doc.getLineHandle(lineNo);
+        const marker = extractMarker(lineHandle);
+        if ( marker === null ) { return; }
 """,
+        """        if ( gutterId !== 'CodeMirror-lintgutter' && gutterId !== 'CodeMirror-linenumbers' ) { return; }
+        const doc = cm.getDoc();
+        const lineHandle = doc.getLineHandle(lineNo);
+        const marker = extractMarker(lineHandle);
+        if ( marker === null ) { return; }
+        if ( gutterId === 'CodeMirror-linenumbers' && marker.dataset.fold !== 'start' ) { return; }
+""",
+    )],
 )
 
 apply(
