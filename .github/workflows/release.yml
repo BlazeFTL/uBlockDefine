@@ -55,6 +55,13 @@ jobs:
         if: steps.v.outputs.skip != 'true'
         run: python3 patch2.py .
 
+      - name: Apply scriptlet patches (intent-fix, geo, ua)
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          for p in patch3_intent_fix patch4_geo patch5_ua patch6_net; do
+            python3 $p.py .
+          done
+
       - name: Set add-on id and update_url
         if: steps.v.outputs.skip != 'true'
         run: python3 set_update_url.py .

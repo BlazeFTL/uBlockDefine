@@ -27,6 +27,10 @@ jobs:
             apply_patches.py
             patch.py
             patch2.py
+            patch3_intent_fix.py
+            patch4_geo.py
+            patch5_ua.py
+            patch6_net.py
             set_update_url.py
 
       - name: Checkout upstream uBlock
@@ -44,6 +48,12 @@ jobs:
 
       - name: Apply My filters fold + About patches
         run: python3 ${{ github.workspace }}/fork/patch2.py ${{ github.workspace }}/ublock
+
+      - name: Apply scriptlet patches (intent-fix, geo, ua)
+        run: |
+          for p in patch3_intent_fix patch4_geo patch5_ua patch6_net; do
+            python3 ${{ github.workspace }}/fork/$p.py ${{ github.workspace }}/ublock
+          done
 
       - name: Set add-on id and update_url
         env:
